@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>اضرب الدائرة - نظام المراحل والنجوم 🎯</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: Arial, sans-serif;
+      background: #111;
+      color: white;
+      text-align: center;
+      overflow-x: hidden;
+    }
+    
+    #map-screen {
+      padding: 20px;
+    }
+    h1 {
+      margin: 10px 0;
+      font-size: 26px;
+      color: #00c853;
+    }
+    #total-stars-box {
+      font-size: 18px;
+      color: #ffd700;
+      margin-bottom: 15px;
+      background: #222;
+      display: inline-block;
+      padding: 8px 20px;
+      border-radius: 20px;
+    }
+    .grid-container {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      max-width: 500px;
+      margin: 10px auto;
+    }
+    .level-btn {
+      background: #222;
+      border: 2px solid #444;
+      color: white;
+      padding: 10px 0;
+      border-radius: 10px;
+      font-size: 15px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .level-btn.unlocked {
+      background: #1e3d2f;
+      border-color: #00c853;
+    }
+    .level-btn.locked {
+      background: #1a1a1a;
+      color: #777;
+      border-color: #333;
+      cursor: not-allowed;
+    }
+    .level-btn .stars {
+      display: block;
+      font-size: 11px;
+      color: #ffd700;
+      margin-top: 2px;
+    }
+    .level-btn .req-stars {
+      display: block;
+      font-size: 10px;
+      color: #ff9800;
+    }
+
+    #game-screen {
+      display: none;
+      padding: 10px;
+    }
+    #info {
+      display: flex;
+      justify-content: space-around;
+      margin: 15px auto;
+      max-width: 400px;
+      font-size: 18px;
+      background: #222;
+      padding: 10px;
+      border-radius: 8px;
+    }
+    #game {
+      position: relative;
+      width: 95%;
+      height: 60vh;
+      margin: auto;
+      border: 3px solid white;
+      border-radius: 15px;
+      background: #1a1a1a;
+      overflow: hidden;
+    }
+    #circle {
+      position: absolute;
+      width: 60px;
+      height: 60px;
+      background: red;
+      border-radius: 50%;
+      display: none;
+      cursor: pointer;
+      box-shadow: 0 0 10px red;
+    }
+    .back-btn {
+      margin-top: 15px;
+      padding: 10px 20px;
+      background: #d32f2f;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- شاشة الخريطة -->
+  <div id="map-screen">
+    <h1>🎯 خريطة المراحل</h1>
+    <div id="total-stars-box">⭐ مجموع النجوم: <span id="totalStars">0</span></div>
+    <div class="grid-container" id="levelsGrid"></div>
+  </div>
+
+  <!-- شاشة اللعبة -->
+  <div id="game-screen">
+    <h2 id="gameTitle">المرحلة 1</h2>
+    <div id="info">
+      <div>النقاط: <span id="score">0</span>/<span id="target">5</span></div>
+      <div>الوقت: <span id="time">15</span>ث</div>
+    </div>
+
+    <div id="game">
+      <div id="circle"></div>
+    </div>
+
+    <button class="back-btn" onclick="goToMap()">العودة للخريطة</button>
+  </div>
+
+  <script>
+    const totalLevels = 50;
+    let currentLevel = 1;
+    let score = 0;
+    let time = 15;
+    let targetScore = 5;
+    let timer;
+    let moveInterval;
+
+    let levelStars = Array(totalLevels + 1).fill(0);
+
+    const mapScreen = document.getElementById("map-screen");
+    const gameScreen = document.getElementById("game-screen");
+    const levelsGrid = document.getElementById("levelsGrid");
+    const circle = document.getElementById("circle");
+    const game = document.getElementById("game");
+    const scoreText = document.getElementById("score");
+    const timeText = document.getElementById("time");
+    const targetText = document.getElementById("target");
+    const gameTitle = document.getElementById("gameTitle");
+    const totalStarsSpan = document.getElementById("totalStars");
+
+    // حساب كم نجمة جمع اللاعب في كل المراحل
+    function calculateTotalStars() {
+      return levelStars.reduce((a, b) => a + b, 0);
+    }
+
+    // تحديد كم نجمة مطلوبة لفتح كل مرحلة (مثلاً كل 5 مراحل تحتاج عدد معين من النجوم)
+    function getRequiredStars(lvl) {
+      if (lvl === 1) return 0;
+      return Math.floor((lvl - 1) * 1.8); // معادلة تصاعدية لطلب النجوم
+    }
+
+    // بناء واجهة الخريطة
+    function buildMap() {
+      levelsGrid.innerHTML = "";
+      let totalS = calculateTotalStars();
+      totalStarsSpan.textContent = totalS;
+
+      for (let i = 1; i <= totalLevels; i++) {
+        const btn = document.createElement("button");
+        btn.classList.add("level-btn");
+
+        let reqStars = getRequiredStars(i);
+        let isUnlocked = (i === 1) || (totalS >= reqStars) || (levelStars[i - 1] > 0);
+
+        if (isUnlocked) {
+          btn.classList.add("unlocked");
+          btn.onclick = () => startLevel(i);
+        } else {
+          btn.classList.add("locked");
+        }
+
+        let starsHTML = "";
+        let sCount = levelStars[i];
+        for (let s = 1; s <= 3; s++) {
+          starsHTML += s <= sCount ? "★" : "☆";
+        }
+
+        if (!isUnlocked) {
+          btn.innerHTML = `${i} <span class="req-stars">🔒 ${reqStars} نجوم</span>`;
+        } else {
+          btn.innerHTML = `${i} <span class="stars">${starsHTML}</span>`;
+        }
+
+        levelsGrid.appendChild(btn);
+      }
+    }
+
+    function startLevel(lvl) {
+      currentLevel = lvl;
+      score = 0;
+      scoreText.textContent = score;
+      gameTitle.textContent = `المرحلة ${currentLevel}`;
+
+      targetScore = 4 + Math.floor(currentLevel * 1.2);
+      targetText.textContent = targetScore;
+
+      time = Math.max(6, 16 - Math.floor(currentLevel / 4));
+      timeText.textContent = time;
+
+      let size = Math.max(35, 65 - Math.floor(currentLevel / 2));
+      circle.style.width = size + "px";
+      circle.style.height = size + "px";
+
+      mapScreen.style.display = "none";
+      gameScreen.style.display = "block";
+
+      circle.style.display = "block";
+      moveCircle();
+
+      let moveSpeed = Math.max(700, 2000 - (currentLevel * 25));
+      clearInterval(moveInterval);
+      moveInterval = setInterval(moveCircle, moveSpeed);
+
+      clearInterval(timer);
+      timer = setInterval(function() {
+        time--;
+        timeText.textContent = time;
+
+        if (time <= 0) {
+          clearInterval(timer);
+          clearInterval(moveInterval);
+          circle.style.display = "none";
+
+          let endSound = new Audio('https://assets.mixkit.com/active_storage/sfx/2706/2706-preview.mp3');
+          endSound.play();
+
+          alert(`❌ انتهى الوقت! خسرت في المرحلة ${currentLevel}.`);
+          goToMap();
+        }
+      }, 1000);
+    }
+
+    function moveCircle() {
+      const maxX = game.clientWidth - circle.offsetWidth;
+      const maxY = game.clientHeight - circle.offsetHeight;
+      circle.style.left = (Math.random() * maxX) + "px";
+      circle.style.top = (Math.random() * maxY) + "px";
+    }
+
+    circle.addEventListener("click", function() {
+      score++;
+      scoreText.textContent = score;
+      moveCircle();
+
+      let clickSound = new Audio('https://assets.mixkit.com/active_storage/sfx/2571/2571-preview.mp3');
+      clickSound.volume = 0.3;
+      clickSound.play();
+
+      if (score >= targetScore) {
+        clearInterval(timer);
+        clearInterval(moveInterval);
+        circle.style.display = "none";
+
+        let winSound = new Audio('https://assets.mixkit.com/active_storage/sfx/2019/2019-preview.mp3');
+        winSound.play();
+
+        let earnedStars = 1;
+        if (time >= 8) earnedStars = 3;
+        else if (time >= 4) earnedStars = 2;
+
+        if (earnedStars > levelStars[currentLevel]) {
+          levelStars[currentLevel] = earnedStars;
+        }
+
+        alert(`🎉 مبروك! فزت في المرحلة ${currentLevel}\nالنجوم المحصل عليها: ${"★".repeat(earnedStars)}${"☆".repeat(3 - earnedStars)}`);
+        goToMap();
+      }
+    });
+
+    function goToMap() {
+      clearInterval(timer);
+      clearInterval(moveInterval);
+      gameScreen.style.display = "none";
+      mapScreen.style.display = "block";
+      buildMap();
+    }
+
+    buildMap();
+  </script>
+
+</body>
+</html>
